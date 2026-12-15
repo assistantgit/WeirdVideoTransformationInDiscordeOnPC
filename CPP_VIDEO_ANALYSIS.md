@@ -1,21 +1,21 @@
-# Аналіз C++ коду для обробки відео
+# Analysis of the C++ Video Processing Code
 
-У проєкті є дві консольні C++ програми для локальної обробки відео та окремий Qt-графічний редактор. Редактор розбирається нижче в розділі «Редактор із попереднім переглядом».
+The project contains two C++ command-line programs for local video processing and a separate Qt desktop editor. The editor is covered below in the "Editor with preview" section.
 
-## Коротко
+## Summary
 
-| Файл | Що робить | Як працює з аудіо |
+| File | What it does | Audio handling |
 |---|---|---|
-| [`weirdm_40.cpp`](./weirdm_40.cpp) | Створює WebM зі змінною шириною, висотою або обома розмірами кадру | Додає аудіо з оригіналу, якщо воно є |
-| [`resize40.cpp`](./resize40.cpp) | Масштабує все відео до сталої висоти 40 px зі збереженням пропорцій | Аудіо не копіює і не кодує |
+| [`weirdm_40.cpp`](./weirdm_40.cpp) | Creates WebM with variable frame width, height, or both | Adds the original audio, if present |
+| [`resize40.cpp`](./resize40.cpp) | Scales the entire video to a constant height of 40 px while preserving aspect ratio | Does not copy or encode audio |
 
-`weirdm_40.cpp` має сумісний запуск за замовчуванням — зменшення висоти до 40 px. Графічний редактор передає генератору список ключових точок, інтерполяцію та напрямок обрізання.
+`weirdm_40.cpp` retains a compatible default mode that reduces the frame height to 40 px. The graphical editor passes the generator a list of keyframes, an interpolation mode, and crop anchors.
 
 ## `weirdm_40.cpp`
 
-### Запуск
+### Usage
 
-Програма очікує шляхи до вхідного та вихідного файлів. Старий формат додаткових параметрів задає мінімальні розміри, вісь ефекту й краї обрізання; редактор використовує формат із ключовими точками.
+The program expects input and output file paths. The older optional-argument format specifies minimum dimensions, the effect axis, and crop anchors; the editor uses the keyframe format.
 
 ```text
 weirdm_40.exe input.mp4 output.webm
@@ -23,69 +23,69 @@ weirdm_40.exe input.mp4 output.webm 320 40 both right bottom
 weirdm_40.exe input.mp4 output.webm center bottom smooth 1000 "0,320,240;500,160,120;1000,320,240"
 ```
 
-Формат останнього прикладу: горизонтальний якір, вертикальний якір, інтерполяція (`linear` або `smooth`), тривалість у мілісекундах і список точок `час,ширина,висота`, розділених крапкою з комою. Час кожної точки має бути в межах тривалості ролика; точки сортуються за часом, а дублікати часу відхиляються.
+In the last example, the arguments are: horizontal anchor, vertical anchor, interpolation (`linear` or `smooth`), duration in milliseconds, and a list of keyframes in `time,width,height` format, separated by semicolons. Each keyframe time must be within the video duration. Keyframes are sorted by time, and duplicate timestamps are rejected.
 
-На Windows аргументи командного рядка перетворюються з UTF-16 у UTF-8, щоб підтримувати шляхи з нелатинськими символами. Для запуску команд `ffmpeg` і `ffprobe` цей файл використовує `std::system` або `_wsystem`.
+On Windows, command-line arguments are converted from UTF-16 to UTF-8 to support paths containing non-Latin characters. This program uses `std::system` or `_wsystem` to run `ffmpeg` and `ffprobe`.
 
-### Етапи обробки
+### Processing steps
 
-1. **Перевірка аргументів.** Читаються шляхи, мінімальні ширина/висота, вісь (`width`, `height`, `both`) і краї, які треба зберегти.
-2. **Зчитування параметрів відео.** `ffprobe` повертає ширину, висоту та середній FPS.
-3. **Видобування кадрів.** `ffmpeg` зберігає кожен відеокадр у тимчасовій унікальній теці.
-4. **Розрахунок геометрії.** Для кожного кадру розмір обчислюється між двома сусідніми ключовими точками з лінійною або плавною інтерполяцією. Можна задавати будь-яку послідовність розмірів, зокрема збільшення після зменшення.
-5. **Обрізання.** FFmpeg обрізає вихідний кадр відповідно до ширини, висоти та горизонтального/вертикального краю, заданих у редакторі.
-6. **Кодування кадрів і з'єднання.** Кадри кодуються через `libvpx`, а WebM-фрагменти з різними геометричними розмірами з'єднуються concat demuxer.
-7. **Додавання аудіо.** Аудіо з оригіналу перекодовується в Opus і додається до WebM.
-8. **Прибирання тимчасових даних.** Тимчасова тека видаляється після виходу з генератора, у тому числі після помилки.
+1. **Validate arguments.** Read paths, minimum width/height, the axis (`width`, `height`, or `both`), and the crop anchors.
+2. **Read video properties.** `ffprobe` provides the width, height, and average FPS.
+3. **Extract frames.** `ffmpeg` saves each video frame in a unique temporary directory.
+4. **Calculate geometry.** For each frame, dimensions are calculated between adjacent keyframes using linear or smooth interpolation. Any sequence of dimensions can be specified, including growing after shrinking.
+5. **Crop frames.** FFmpeg crops each frame to the calculated dimensions, using the horizontal and vertical anchors selected in the editor.
+6. **Encode and concatenate.** Frames are encoded with `libvpx`, and WebM fragments with different dimensions are joined using the concat demuxer.
+7. **Add audio.** Original audio is transcoded to Opus and added to the WebM.
+8. **Clean up temporary data.** The temporary directory is removed when the generator exits, including after an error.
 
-### Залежності та обмеження
+### Dependencies and limitations
 
-- Потрібні `ffmpeg`, `ffprobe`, encoder-и `libvpx` і `libopus` у `PATH`.
-- Обробка створює PNG для всіх кадрів і запускає FFmpeg для кожного з них, тому довгі відео можуть оброблятися повільно й потребують багато тимчасового місця.
-- Для джерел із некоректною або відсутньою інформацією про FPS генератор використовує 30 FPS; кадри з відео зі змінною частотою не зберігають початкові нерівні інтервали.
-- Команди збираються як рядки для shell. Просте взяття шляхів у лапки не обробляє всі можливі спеціальні символи в іменах файлів.
+- `ffmpeg`, `ffprobe`, and the `libvpx` and `libopus` encoders must be available on `PATH`.
+- Processing creates PNG files for all frames and starts FFmpeg for each one. Long videos may take a while to process and require significant temporary disk space.
+- If the source has missing or invalid FPS information, the generator uses 30 FPS. Frames from variable-frame-rate video do not preserve their original irregular timestamps.
+- Commands are assembled as shell strings. Simply quoting file paths does not handle every possible special character in filenames.
 
 ## `resize40.cpp`
 
-### Запуск
+### Usage
 
-Програма також приймає вхідний та вихідний шляхи:
+The program also takes input and output paths:
 
 ```text
 resize40.exe input.mp4 output.mp4
 ```
 
-Формат вихідного контейнера FFmpeg визначає за назвою вихідного файлу.
+FFmpeg determines the output container from the output filename.
 
-### Етапи обробки
+### Processing steps
 
-1. **Відкриття відео.** Бібліотека `libavformat` читає контейнер і знаходить найкращий відеопотік.
-2. **Налаштування декодера.** `libavcodec` обирає декодер відповідно до кодека вхідного відео.
-3. **Обчислення розміру.** Висота задається константою `TARGET_HEIGHT = 40`. Ширина обчислюється пропорційно до початкового кадру та за потреби округлюється до парного числа для формату `yuv420p`.
-4. **Масштабування кадрів.** `libswscale` перетворює кожен декодований кадр у розмір 40 px заввишки.
-5. **Кодування та запис.** `libavcodec` кодує кадри відео; `libavformat` записує їх у вихідний файл. Програма намагається використати H.264, а якщо такий encoder недоступний — encoder за замовчуванням для вихідного контейнера.
-6. **Завершення.** Буфери й контексти FFmpeg звільняються, у консолі виводиться розмір результату.
+1. **Open the video.** The `libavformat` library reads the container and finds the best video stream.
+2. **Configure the decoder.** `libavcodec` selects a decoder based on the input codec.
+3. **Calculate output dimensions.** The height is set by the `TARGET_HEIGHT = 40` constant. The width is calculated proportionally to the original frame and, when needed, rounded to an even number for `yuv420p`.
+4. **Scale frames.** `libswscale` converts each decoded frame to a height of 40 px.
+5. **Encode and write.** `libavcodec` encodes the video frames, and `libavformat` writes them to the output file. The program attempts to use H.264 and falls back to the default encoder for the output container if that encoder is unavailable.
+6. **Finish.** Buffers and contexts are freed, and the output dimensions are printed to the console.
 
-### Залежності та обмеження
+### Dependencies and limitations
 
-- Для компіляції потрібні бібліотеки FFmpeg: `libavcodec`, `libavformat`, `libavutil` і `libswscale`.
-- Програма обробляє лише відеопотік. Аудіо з оригінального файлу у вихідний не переноситься.
-- Висота 40 px задана в коді; змінити масштаб під час роботи програми не можна.
-- Код перевіряє частину помилок FFmpeg, але не всі операції з пакетами, кадрами та записом перевіряються. Перед використанням у GUI обробку помилок варто зробити послідовною, щоб показувати користувачеві причину невдалого експорту.
+- Compilation requires the FFmpeg libraries: `libavcodec`, `libavformat`, `libavutil`, and `libswscale`.
+- The program processes only the video stream. It does not copy the original audio to the output.
+- The 40 px height is hard-coded and cannot be changed while the program is running.
+- The code checks some FFmpeg errors, but not every packet, frame, and write operation is checked. Before using it in a GUI, error handling should be made consistent so users can see why an export failed.
 
-## Редактор із попереднім переглядом
+## Editor with preview
 
-[`video_editor.cpp`](./video_editor.cpp) — GUI-застосунок на Qt 6 Widgets і Qt Multimedia. Він передає параметри обрізання генератору `weirdm_40.exe` через `QProcess`.
+[`video_editor.cpp`](./video_editor.cpp) is a GUI application built with Qt 6 Widgets and Qt Multimedia. It passes crop settings and keyframes to the `weirdm_40.exe` generator using `QProcess`.
 
-- Вхідне відео й місце збереження обираються у стандартних вікнах Провідника.
-- `QVideoSink` отримує кадри від програвача; редактор обрізає поточний кадр з урахуванням часу відтворення та показує його фактичний мінливий розмір.
-- Ключові точки задають час і розмір кадру; користувач може додавати, оновлювати та видаляти точки, а також вибрати лінійну чи плавну інтерполяцію.
-- У кожній точці ширина й висота редагуються незалежно, тож розмір може як зменшуватися, так і збільшуватися. Край обрізання налаштовується окремо по горизонталі та вертикалі.
-- Експорт — у WebM, з прогресом і аудіо Opus, якщо воно є.
+- Input video and output location are chosen in standard file dialogs.
+- `QVideoSink` receives frames from the player; the editor crops the current frame according to playback time and displays its current dimensions.
+- Keyframes specify the time and frame dimensions. Users can add, update, and delete keyframes and choose linear or smooth interpolation.
+- Width and height can be edited independently at each keyframe, so dimensions can shrink or grow. Horizontal and vertical crop anchors are set separately.
+- Export creates a WebM, displays progress, and includes Opus audio if the source has an audio stream.
 
-### Залежності та збірка
+### Dependencies and build
 
-Для редактора потрібні компілятор C++17, CMake 3.21 або новіший, Qt 6 модулі Widgets і Multimedia, а також `ffmpeg` і `ffprobe` з encoder-ами `libvpx` і `libopus` у `PATH`.
+The editor requires a C++17 compiler, CMake 3.21 or later, Qt 6 Widgets and Multimedia modules, and `ffmpeg` and `ffprobe` with the `libvpx` and `libopus` encoders on `PATH`.
 
 ```powershell
 cmake -S . -B build -G Ninja
@@ -93,8 +93,8 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-Виконувані файли збірки: `build/weirdm_editor.exe` і `build/weirdm_40.exe`. На Windows CMake копіює Qt і MinGW runtime поруч із редактором; `ffmpeg.exe` та `ffprobe.exe` мають бути доступні у `PATH`.
+Build outputs are `build/weirdm_editor.exe` and `build/weirdm_40.exe`. On Windows, CMake copies Qt and the MinGW runtime next to the editor; `ffmpeg.exe` and `ffprobe.exe` must be available on `PATH`.
 
-## Зв'язок із вебверсією WeirdM
+## Relationship to the WeirdM web version
 
-[`weirdm/app.js`](./weirdm/app.js) містить логіку браузерної версії: режими `height40`, `bounce`, `random` і `trim`, обробку кадрів та створення WebM через WebAssembly-версії FFmpeg і ImageMagick. C++ утиліти в цьому репозиторії мають вужчі можливості: одна генерує ефект із висотою до 40 px, інша масштабує відео до сталої висоти 40 px.
+[`weirdm/app.js`](./weirdm/app.js) contains the browser version's logic: the `height40`, `bounce`, `random`, and `trim` modes, frame processing, and WebM generation using WebAssembly versions of FFmpeg and ImageMagick. The C++ tools in this repository have a narrower scope: one generates an effect using keyframes, and the other scales video to a constant height of 40 px.

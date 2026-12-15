@@ -1,28 +1,32 @@
 # Weird Video Transformation
 
-Офлайн-редактор на C++ для створення WebM, у якому розмір відеокадру змінюється під час відтворення, як у Discord-resizing відео. Відео обробляється локально — завантажувати його на сайт не потрібно.
+An offline C++ editor for creating WebM videos whose frame dimensions change during playback, producing the Discord resizing effect. Videos are processed locally; you do not need to upload them to a website for editing.
 
-## Основа проєкту
+## Important: Sharing the effect in Discord
 
-Ідея ефекту та вебверсія WeirdM належать [rebane2001/weirdm](https://github.com/rebane2001/weirdm) ([онлайн-версія](https://rebane2001.com/weirdm/)). Цей проєкт використовує WeirdM як основу й містить окремі офлайн-утиліти на C++ для роботи з відео.
+To show this effect in Discord, you cannot simply upload the generated video file as a regular attachment. You need to share a link to the video instead. I have not tested whether YouTube links work for this, but Catbox links worked at the time of this commit. Link previews and Discord behavior may change over time.
 
-## Відеоредактор
+## Project background
 
-`video_editor.cpp` — настільний застосунок на Qt 6. У ньому можна:
+The effect concept and the WeirdM web version belong to [rebane2001/weirdm](https://github.com/rebane2001/weirdm) ([online version](https://rebane2001.com/weirdm/)). This project uses WeirdM as a starting point and provides separate offline C++ tools for working with video.
 
-- вибрати вхідне відео у стандартному вікні Провідника та переглядати, як змінюється рамка кадру під час відтворення;
-- створювати, змінювати й видаляти кілька ключових точок у різний час відео;
-- задавати в кожній точці власні ширину й висоту кадру, щоб він міг зменшуватися або збільшуватися;
-- обирати лінійну або плавну інтерполяцію між точками;
-- вибрати, який край залишити: лівий/центр/правий і верхній/центр/нижній;
-- обрати ім'я та місце збереження у Провіднику;
-- створити WebM зі змінними розмірами кадрів і аудіо з оригіналу.
+## Video editor
 
-Редактор починає з двох точок: оригінальний розмір на початку та висота 40 px наприкінці. Перемістіть відео до потрібного часу, задайте ширину й висоту та додайте точку; таблиця дозволяє вибрати й оновити або видалити точки. Розмір кадру інтерполюється між сусідніми точками. Кадр обрізається з вибраного боку, а не стискається. Саме змінні розміри відеокадрів створюють ефект, через який Discord може змінювати розмір відеоелемента та рядка повідомлення.
+`video_editor.cpp` is a Qt 6 desktop application. It lets you:
 
-### Збірка
+- choose an input video in a standard file dialog and preview how the frame changes during playback;
+- create, edit, and delete multiple keyframes at different times in the video;
+- set the frame width and height independently at each keyframe, so the frame can shrink or grow;
+- choose linear or smooth interpolation between keyframes;
+- choose which edges to preserve: left/center/right and top/center/bottom;
+- choose the output filename and save location in a file dialog;
+- export a WebM with variable frame dimensions and the original audio.
 
-Потрібні компілятор C++17, CMake 3.21+, Qt 6 з модулями Widgets і Multimedia, а також `ffmpeg` і `ffprobe` у `PATH`. Для експорту потрібні encoder-и `libvpx` та `libopus`.
+The editor starts with two keyframes: the original dimensions at the beginning and a height of 40 px at the end. Seek to the desired time, set the width and height, and add a keyframe. Use the table to select, update, or delete keyframes. Frame dimensions are interpolated between adjacent keyframes. The frame is cropped from the selected edges rather than stretched. These variable frame dimensions create the effect that can make Discord resize the video element and message row.
+
+### Build
+
+Requirements: a C++17 compiler, CMake 3.21+, Qt 6 with the Widgets and Multimedia modules, and `ffmpeg` and `ffprobe` on `PATH`. The `libvpx` and `libopus` encoders are required for export.
 
 ```powershell
 cmake -S . -B build -G Ninja
@@ -30,11 +34,11 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-Для Windows CMake копіює Qt та MinGW runtime до папки збірки. Запустіть `build\weirdm_editor.exe`; поруч із ним збирається `weirdm_40.exe`. `ffmpeg.exe` і `ffprobe.exe` мають бути доступні у `PATH`.
+On Windows, CMake copies Qt and the MinGW runtime into the build directory. Run `build\weirdm_editor.exe`; `weirdm_40.exe` is built alongside it. `ffmpeg.exe` and `ffprobe.exe` must be available on `PATH`.
 
-## Окремі C++ утиліти
+## Other C++ utilities
 
-- `weirdm_40.cpp` — генератор зі змінними розмірами кадрів, який запускає графічний редактор. Без додаткових параметрів зберігає сумісний режим зі зменшенням висоти до 40 px.
-- `resize40.cpp` — масштабує відео до висоти 40 px зі збереженням пропорцій. Для компіляції потрібні бібліотеки FFmpeg (`libavcodec`, `libavformat`, `libavutil`, `libswscale`); ця утиліта не переносить аудіо.
+- `weirdm_40.cpp` is the variable-dimension video generator used by the graphical editor. Without additional parameters, it retains a compatible mode that reduces the frame height to 40 px.
+- `resize40.cpp` scales video to a height of 40 px while preserving aspect ratio. It requires the FFmpeg libraries (`libavcodec`, `libavformat`, `libavutil`, and `libswscale`) to compile and does not copy audio.
 
-Аналіз наявних C++ утиліт і їхніх обмежень: [`CPP_VIDEO_ANALYSIS.md`](./CPP_VIDEO_ANALYSIS.md).
+For an analysis of the existing C++ utilities and their limitations, see [`CPP_VIDEO_ANALYSIS.md`](./CPP_VIDEO_ANALYSIS.md).
